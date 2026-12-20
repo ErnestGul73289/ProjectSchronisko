@@ -27,13 +27,8 @@ public sealed class SchroniskoSerwis
         foreach (var boks in baza.Boksy)
         {
             boks.Pojemnosc = 1;
-            int zajete = 0;
-            foreach (var zwierze in baza.Zwierzeta)
-            {
-                if (zwierze.BoksId == boks.Id && zwierze.Status != StatusZwierzecia.Adoptowany)
-                    zajete++;
-            }
-
+            int zajete = baza.Zwierzeta.Count(zwierze =>
+                zwierze.BoksId == boks.Id && zwierze.Status != StatusZwierzecia.Adoptowany);
             boks.UstawZajeteMiejsca(zajete);
         }
     }
@@ -41,18 +36,13 @@ public sealed class SchroniskoSerwis
     /// <summary>Przypisuje zwierzęciu najniższy dostępny boks, jeśli nie ma prawidłowego przypisania.</summary>
     private static void PrzydzielBoks(BazaSchroniska baza, Zwierze zwierze)
     {
-        foreach (var boks in baza.Boksy)
-        {
-            if (zwierze.BoksId == boks.Id)
-                return;
-        }
+        if (baza.Boksy.Any(boks => boks.Id == zwierze.BoksId))
+            return;
 
-        Boks? wolnyBoks = null;
-        foreach (var boks in baza.Boksy)
-        {
-            if (boks.CzyMaWolneMiejsce() && (wolnyBoks is null || boks.Id < wolnyBoks.Id))
-                wolnyBoks = boks;
-        }
+        Boks? wolnyBoks = baza.Boksy
+            .Where(boks => boks.CzyMaWolneMiejsce())
+            .OrderBy(boks => boks.Id)
+            .FirstOrDefault();
 
         if (wolnyBoks is null)
             throw new InvalidOperationException("Brak wolnych boksów w schronisku.");
@@ -67,44 +57,25 @@ public sealed class SchroniskoSerwis
         var baza = _repo.Wczytaj();
         ZapewnijBoksyISynchronizuj(baza);
 
-        var widoki = new List<ZwierzeWidok>();
-        foreach (var zwierze in baza.Zwierzeta)
+        return baza.Zwierzeta.Select(zwierze =>
         {
-            string kodBoksu = "Brak";
-            if (zwierze.BoksId.HasValue)
-            {
-                kodBoksu = $"ID {zwierze.BoksId}";
-                foreach (var boks in baza.Boksy)
-                {
-                    if (boks.Id == zwierze.BoksId.Value)
-                    {
-                        kodBoksu = $"{boks.KodBoksu} (ID {boks.Id})";
-                        break;
-                    }
-                }
-            }
+            var boks = baza.Boksy.FirstOrDefault(b => b.Id == zwierze.BoksId);
+            string kodBoksu = zwierze.BoksId.HasValue
+                ? boks is null ? $"ID {zwierze.BoksId}" : $"{boks.KodBoksu} (ID {boks.Id})"
+                : "Brak";
 
-            widoki.Add(new ZwierzeWidok { Zwierze = zwierze, KodBoksu = kodBoksu });
-        }
-
-        return widoki;
+            return new ZwierzeWidok { Zwierze = zwierze, KodBoksu = kodBoksu };
+        }).ToList();
     }
 
     /// <summary>Pobiera wszystkie zwierzęta zapisane w bazie.</summary>
     public List<Zwierze> PobierzZwierzeta() => _repo.Wczytaj().Zwierzeta;
 
     /// <summary>Pobiera zwierzęta o statusie Dostępny, które można adoptować.</summary>
-    public List<Zwierze> PobierzZwierzetaDoAdopcji()
-    {
-        var wynik = new List<Zwierze>();
-        foreach (var zwierze in _repo.Wczytaj().Zwierzeta)
-        {
-            if (zwierze.Status == StatusZwierzecia.Dostepny)
-                wynik.Add(zwierze);
-        }
-
-        return wynik;
-    }
+    public List<Zwierze> PobierzZwierzetaDoAdopcji() =>
+        _repo.Wczytaj().Zwierzeta
+            .Where(zwierze => zwierze.Status == StatusZwierzecia.Dostepny)
+            .ToList();
 
     /// <summary>Przelicza i zwraca tekstowe zestawienie zajętości wszystkich boksów.</summary>
     public string PobierzPodsumowanieBoksow()
@@ -113,8 +84,8 @@ public sealed class SchroniskoSerwis
         ZapewnijBoksyISynchronizuj(baza);
 
         return string.Join(" | ", baza.Boksy
-            .OrderBy(b => b.Id)
-            .Select(b => $"{b.KodBoksu}: {b.ZajeteMiejsca}/{b.Pojemnosc}"));
+            .OrderBy(boks => boks.Id)
+            .Select(boks => $"{boks.KodBoksu}: {boks.ZajeteMiejsca}/{boks.Pojemnosc}"));
     }
 
     /// <summary>Przydziela boks, nadaje identyfikator i zapisuje nowe zwierzę.</summary>
@@ -126,23 +97,16 @@ public sealed class SchroniskoSerwis
         var baza = _repo.Wczytaj();
         ZapewnijBoksyISynchronizuj(baza);
 
-        Boks? wolnyBoks = null;
-        foreach (var boks in baza.Boksy)
-        {
-            if (boks.CzyMaWolneMiejsce() && (wolnyBoks is null || boks.Id < wolnyBoks.Id))
-                wolnyBoks = boks;
-        }
+        Boks? wolnyBoks = baza.Boksy
+            .Where(boks => boks.CzyMaWolneMiejsce())
+            .OrderBy(boks => boks.Id)
+            .FirstOrDefault();
 
         if (wolnyBoks is null)
             throw new InvalidOperationException("Brak wolnych boksów w schronisku.");
 
         wolnyBoks.ZarezerwujMiejsce();
-        int noweId = 1;
-        foreach (var istniejaceZwierze in baza.Zwierzeta)
-        {
-            if (istniejaceZwierze.Id >= noweId)
-                noweId = istniejaceZwierze.Id + 1;
-        }
+        int noweId = baza.Zwierzeta.Count == 0 ? 1 : baza.Zwierzeta.Max(zwierze => zwierze.Id) + 1;
 
         zwierze.Id = noweId;
         zwierze.BoksId = wolnyBoks.Id;
@@ -158,15 +122,7 @@ public sealed class SchroniskoSerwis
         var baza = _repo.Wczytaj();
         ZapewnijBoksyISynchronizuj(baza);
 
-        int idx = -1;
-        for (int i = 0; i < baza.Zwierzeta.Count; i++)
-        {
-            if (baza.Zwierzeta[i].Id == zmodyfikowane.Id)
-            {
-                idx = i;
-                break;
-            }
-        }
+        int idx = baza.Zwierzeta.FindIndex(zwierze => zwierze.Id == zmodyfikowane.Id);
 
         if (idx == -1)
             throw new InvalidOperationException($"Brak zwierzęcia o ID {zmodyfikowane.Id}.");
@@ -194,49 +150,17 @@ public sealed class SchroniskoSerwis
     public void UsunZwierze(int id)
     {
         var baza = _repo.Wczytaj();
-        var usunieteWnioski = new List<WniosekAdopcyjny>();
+        var usunieteWnioski = baza.Wnioski.Where(wniosek => wniosek.ZwierzeId == id).ToList();
 
-        for (int i = baza.Wnioski.Count - 1; i >= 0; i--)
-        {
-            if (baza.Wnioski[i].ZwierzeId == id)
-            {
-                usunieteWnioski.Add(baza.Wnioski[i]);
-                baza.Wnioski.RemoveAt(i);
-            }
-        }
-
-        for (int i = baza.Zwierzeta.Count - 1; i >= 0; i--)
-        {
-            if (baza.Zwierzeta[i].Id == id)
-                baza.Zwierzeta.RemoveAt(i);
-        }
-
-        for (int i = baza.WizytySpotkan.Count - 1; i >= 0; i--)
-        {
-            if (baza.WizytySpotkan[i].ZwierzeId == id)
-                baza.WizytySpotkan.RemoveAt(i);
-        }
+        baza.Zwierzeta.RemoveAll(zwierze => zwierze.Id == id);
+        baza.Wnioski.RemoveAll(wniosek => wniosek.ZwierzeId == id);
+        baza.WizytySpotkan.RemoveAll(wizyta => wizyta.ZwierzeId == id);
 
         foreach (var wniosek in usunieteWnioski)
         {
-            bool maInneWnioski = false;
-            foreach (var pozostalyWniosek in baza.Wnioski)
-            {
-                if (pozostalyWniosek.AdoptujacyId == wniosek.AdoptujacyId)
-                {
-                    maInneWnioski = true;
-                    break;
-                }
-            }
-
+            bool maInneWnioski = baza.Wnioski.Any(pozostaly => pozostaly.AdoptujacyId == wniosek.AdoptujacyId);
             if (!maInneWnioski)
-            {
-                for (int i = baza.Osoby.Count - 1; i >= 0; i--)
-                {
-                    if (baza.Osoby[i] is Adoptujacy && baza.Osoby[i].Id == wniosek.AdoptujacyId)
-                        baza.Osoby.RemoveAt(i);
-                }
-            }
+                baza.Osoby.RemoveAll(osoba => osoba is Adoptujacy && osoba.Id == wniosek.AdoptujacyId);
         }
 
         ZapewnijBoksyISynchronizuj(baza);
@@ -244,17 +168,10 @@ public sealed class SchroniskoSerwis
     }
 
     /// <summary>Sumuje miesięczne koszty utrzymania zwierząt, które nie zostały adoptowane.</summary>
-    public decimal ObliczLacznyKosztMiesieczny()
-    {
-        decimal suma = 0;
-        foreach (var zwierze in PobierzZwierzeta())
-        {
-            if (zwierze.Status != StatusZwierzecia.Adoptowany)
-                suma += zwierze.ObliczMiesiecznyKoszt();
-        }
-
-        return suma;
-    }
+    public decimal ObliczLacznyKosztMiesieczny() =>
+        PobierzZwierzeta()
+            .Where(zwierze => zwierze.Status != StatusZwierzecia.Adoptowany)
+            .Sum(zwierze => zwierze.ObliczMiesiecznyKoszt());
 
     /// <summary>Sprawdza uprawnienia, tworzy zaakceptowany wniosek i zapisuje adopcję zwierzęcia.</summary>
     public void ZrealizujAdopcje(int zwierzeId, Adoptujacy adoptujacy, string notatka)
@@ -262,43 +179,22 @@ public sealed class SchroniskoSerwis
         var baza = _repo.Wczytaj();
         ZapewnijBoksyISynchronizuj(baza);
 
-        Zwierze? zwierze = null;
-        foreach (var element in baza.Zwierzeta)
-        {
-            if (element.Id == zwierzeId)
-            {
-                zwierze = element;
-                break;
-            }
-        }
-
+        Zwierze? zwierze = baza.Zwierzeta.FirstOrDefault(element => element.Id == zwierzeId);
         if (zwierze is null)
             throw new InvalidOperationException($"Nie znaleziono zwierzęcia o ID {zwierzeId}.");
         if (zwierze.Status != StatusZwierzecia.Dostepny)
             throw new InvalidOperationException("Adopcja jest możliwa tylko dla zwierzęcia o statusie Dostępny.");
 
-        foreach (var istniejacyWniosek in baza.Wnioski)
-        {
-            if (istniejacyWniosek.ZwierzeId == zwierzeId && istniejacyWniosek.Status == StatusWniosku.Zaakceptowany)
-                throw new InvalidOperationException("Dla tego zwierzęcia istnieje już zaakceptowany wniosek adopcyjny.");
-        }
+        bool maZaakceptowanyWniosek = baza.Wnioski.Any(wniosek =>
+            wniosek.ZwierzeId == zwierzeId && wniosek.Status == StatusWniosku.Zaakceptowany);
+        if (maZaakceptowanyWniosek)
+            throw new InvalidOperationException("Dla tego zwierzęcia istnieje już zaakceptowany wniosek adopcyjny.");
 
         if (string.IsNullOrWhiteSpace(adoptujacy.Imie) || string.IsNullOrWhiteSpace(adoptujacy.Nazwisko))
             throw new ArgumentException("Imię i nazwisko adoptującego są wymagane.");
 
-        int noweIdAdoptujacego = 1;
-        foreach (var osoba in baza.Osoby)
-        {
-            if (osoba.Id >= noweIdAdoptujacego)
-                noweIdAdoptujacego = osoba.Id + 1;
-        }
-
-        int noweIdWniosku = 1;
-        foreach (var istniejacyWniosek in baza.Wnioski)
-        {
-            if (istniejacyWniosek.Id >= noweIdWniosku)
-                noweIdWniosku = istniejacyWniosek.Id + 1;
-        }
+        int noweIdAdoptujacego = baza.Osoby.Count == 0 ? 1 : baza.Osoby.Max(osoba => osoba.Id) + 1;
+        int noweIdWniosku = baza.Wnioski.Count == 0 ? 1 : baza.Wnioski.Max(wniosek => wniosek.Id) + 1;
 
         adoptujacy.Id = noweIdAdoptujacego;
         baza.Osoby.Add(adoptujacy);
@@ -325,59 +221,26 @@ public sealed class SchroniskoSerwis
         var baza = _repo.Wczytaj();
         var wynik = new List<WniosekWidok>();
 
-        foreach (var wniosek in baza.Wnioski)
+        foreach (var wniosek in baza.Wnioski.OrderByDescending(wniosek => wniosek.Id))
         {
-            Zwierze? zwierze = null;
-            foreach (var element in baza.Zwierzeta)
-            {
-                if (element.Id == wniosek.ZwierzeId)
-                {
-                    zwierze = element;
-                    break;
-                }
-            }
-
-            Adoptujacy? adoptujacy = null;
-            foreach (var osoba in baza.Osoby)
-            {
-                if (osoba is Adoptujacy kandydat && kandydat.Id == wniosek.AdoptujacyId)
-                {
-                    adoptujacy = kandydat;
-                    break;
-                }
-            }
-
-            string nazwaZwierzecia = $"ID {wniosek.ZwierzeId}";
-            if (zwierze is not null)
-                nazwaZwierzecia = $"{zwierze.Nazwa} ({zwierze.Gatunek})";
+            var zwierze = baza.Zwierzeta.FirstOrDefault(element => element.Id == wniosek.ZwierzeId);
+            var adoptujacy = baza.Osoby.OfType<Adoptujacy>()
+                .FirstOrDefault(osoba => osoba.Id == wniosek.AdoptujacyId);
 
             wynik.Add(new WniosekWidok
             {
                 WniosekId = wniosek.Id,
                 ZwierzeId = wniosek.ZwierzeId,
                 AdoptujacyId = wniosek.AdoptujacyId,
-                NazwaZwierzecia = nazwaZwierzecia,
-                Imie = adoptujacy is null ? string.Empty : adoptujacy.Imie,
-                Nazwisko = adoptujacy is null ? string.Empty : adoptujacy.Nazwisko,
-                Kontakt = adoptujacy is null ? string.Empty : adoptujacy.Kontakt,
-                Adres = adoptujacy is null ? "Brak adresu" : adoptujacy.Adres,
-                ZweryfikowanyDom = adoptujacy is not null && adoptujacy.ZweryfikowanyDom,
+                NazwaZwierzecia = zwierze is null ? $"ID {wniosek.ZwierzeId}" : $"{zwierze.Nazwa} ({zwierze.Gatunek})",
+                Imie = adoptujacy?.Imie ?? string.Empty,
+                Nazwisko = adoptujacy?.Nazwisko ?? string.Empty,
+                Kontakt = adoptujacy?.Kontakt ?? string.Empty,
+                Adres = adoptujacy?.Adres ?? "Brak adresu",
+                ZweryfikowanyDom = adoptujacy?.ZweryfikowanyDom ?? false,
                 Status = wniosek.Status,
                 Notatka = wniosek.Notatka
             });
-        }
-
-        for (int i = 0; i < wynik.Count; i++)
-        {
-            for (int j = i + 1; j < wynik.Count; j++)
-            {
-                if (wynik[j].WniosekId > wynik[i].WniosekId)
-                {
-                    WniosekWidok tymczasowy = wynik[i];
-                    wynik[i] = wynik[j];
-                    wynik[j] = tymczasowy;
-                }
-            }
         }
 
         return wynik;
@@ -425,16 +288,17 @@ public sealed class SchroniskoSerwis
         wniosek.Status = nowyStatus;
         wniosek.Notatka = notatka.Trim();
 
-        var statusyWnioskowZwierzecia = baza.Wnioski
-            .Where(w => w.ZwierzeId == zwierze.Id)
-            .Select(w => w.Status);
+        bool maZaakceptowanyWniosek = baza.Wnioski.Any(w =>
+            w.ZwierzeId == zwierze.Id && w.Status == StatusWniosku.Zaakceptowany);
+        bool maWniosekDoWeryfikacji = baza.Wnioski.Any(w =>
+            w.ZwierzeId == zwierze.Id && w.Status == StatusWniosku.Weryfikacja);
 
-        if (statusyWnioskowZwierzecia.Contains(StatusWniosku.Zaakceptowany))
+        if (maZaakceptowanyWniosek)
         {
             zwierze.Status = StatusZwierzecia.Adoptowany;
             zwierze.BoksId = null;
         }
-        else if (statusyWnioskowZwierzecia.Contains(StatusWniosku.Weryfikacja))
+        else if (maWniosekDoWeryfikacji)
         {
             PrzydzielBoks(baza, zwierze);
             zwierze.Status = StatusZwierzecia.Zarezerwowany;
@@ -463,11 +327,11 @@ public sealed class SchroniskoSerwis
 
         if (wizyta.Status == StatusWizyty.Zaplanowana)
         {
-            bool kolizja = baza.WizytySpotkan.Any(w =>
-                w.Id != ignorowaneId &&
-                w.ZwierzeId == wizyta.ZwierzeId &&
-                w.Status == StatusWizyty.Zaplanowana &&
-                Math.Abs((w.DataSpotkania - wizyta.DataSpotkania).TotalMinutes) < 30);
+            bool kolizja = baza.WizytySpotkan.Any(existing =>
+                existing.Id != ignorowaneId &&
+                existing.ZwierzeId == wizyta.ZwierzeId &&
+                existing.Status == StatusWizyty.Zaplanowana &&
+                Math.Abs((existing.DataSpotkania - wizyta.DataSpotkania).TotalMinutes) < 30);
 
             if (kolizja)
                 throw new InvalidOperationException("Wybrane zwierzę ma już zaplanowaną wizytę w oknie ±30 min.");
@@ -493,51 +357,25 @@ public sealed class SchroniskoSerwis
     public List<WizytaSpotkaniaWidok> PobierzWizytyWidok()
     {
         var baza = _repo.Wczytaj();
-        var wynik = new List<WizytaSpotkaniaWidok>();
 
-        foreach (var wizyta in baza.WizytySpotkan)
-        {
-            Zwierze? zwierze = null;
-            foreach (var element in baza.Zwierzeta)
+        return baza.WizytySpotkan
+            .OrderBy(wizyta => wizyta.DataSpotkania)
+            .Select(wizyta =>
             {
-                if (element.Id == wizyta.ZwierzeId)
+                var zwierze = baza.Zwierzeta.FirstOrDefault(element => element.Id == wizyta.ZwierzeId);
+                return new WizytaSpotkaniaWidok
                 {
-                    zwierze = element;
-                    break;
-                }
-            }
-
-            string nazwaZwierzecia = $"ID {wizyta.ZwierzeId}";
-            if (zwierze is not null)
-                nazwaZwierzecia = $"{zwierze.Nazwa} ({zwierze.Gatunek})";
-
-            wynik.Add(new WizytaSpotkaniaWidok
-            {
-                WizytaId = wizyta.Id,
-                ZwierzeId = wizyta.ZwierzeId,
-                NazwaZwierzecia = nazwaZwierzecia,
-                DataSpotkania = wizyta.DataSpotkania,
-                OdwiedzajacyImieNazwisko = wizyta.OdwiedzajacyImieNazwisko,
-                Kontakt = wizyta.Kontakt,
-                Status = wizyta.Status,
-                Notatka = wizyta.Notatka
-            });
-        }
-
-        for (int i = 0; i < wynik.Count; i++)
-        {
-            for (int j = i + 1; j < wynik.Count; j++)
-            {
-                if (wynik[j].DataSpotkania < wynik[i].DataSpotkania)
-                {
-                    WizytaSpotkaniaWidok tymczasowa = wynik[i];
-                    wynik[i] = wynik[j];
-                    wynik[j] = tymczasowa;
-                }
-            }
-        }
-
-        return wynik;
+                    WizytaId = wizyta.Id,
+                    ZwierzeId = wizyta.ZwierzeId,
+                    NazwaZwierzecia = zwierze is null ? $"ID {wizyta.ZwierzeId}" : $"{zwierze.Nazwa} ({zwierze.Gatunek})",
+                    DataSpotkania = wizyta.DataSpotkania,
+                    OdwiedzajacyImieNazwisko = wizyta.OdwiedzajacyImieNazwisko,
+                    Kontakt = wizyta.Kontakt,
+                    Status = wizyta.Status,
+                    Notatka = wizyta.Notatka
+                };
+            })
+            .ToList();
     }
 
     /// <summary>Waliduje i zapisuje zmiany danych istniejącej wizyty.</summary>

@@ -69,12 +69,10 @@ public partial class MainWindow : Window
         if (WizytaZwierzeComboBox.SelectedItem is Zwierze wybraneZwierze)
             wybraneZwierzeDoWizytyId = wybraneZwierze.Id;
 
-        var zwierzetaDoWizyt = new List<Zwierze>();
-        foreach (ZwierzeWidok widok in _wszystkieWidokiZwierzat)
-        {
-            if (widok.Zwierze.Status != StatusZwierzecia.Adoptowany)
-                zwierzetaDoWizyt.Add(widok.Zwierze);
-        }
+        var zwierzetaDoWizyt = _wszystkieWidokiZwierzat
+            .Select(widok => widok.Zwierze)
+            .Where(zwierze => zwierze.Status != StatusZwierzecia.Adoptowany)
+            .ToList();
 
         var dostepneDoAdopcji = _serwis.PobierzZwierzetaDoAdopcji();
 
@@ -83,18 +81,8 @@ public partial class MainWindow : Window
             AdopcjaZwierzeComboBox.SelectedIndex = 0;
 
         WizytaZwierzeComboBox.ItemsSource = zwierzetaDoWizyt;
-        WizytaZwierzeComboBox.SelectedItem = null;
-        if (wybraneZwierzeDoWizytyId.HasValue)
-        {
-            foreach (Zwierze zwierze in zwierzetaDoWizyt)
-            {
-                if (zwierze.Id == wybraneZwierzeDoWizytyId.Value)
-                {
-                    WizytaZwierzeComboBox.SelectedItem = zwierze;
-                    break;
-                }
-            }
-        }
+        WizytaZwierzeComboBox.SelectedItem = zwierzetaDoWizyt
+            .FirstOrDefault(zwierze => zwierze.Id == wybraneZwierzeDoWizytyId);
 
         if (WizytaZwierzeComboBox.SelectedItem is null && _edytowanaWizytaId is null && zwierzetaDoWizyt.Count > 0)
             WizytaZwierzeComboBox.SelectedIndex = 0;
@@ -115,14 +103,9 @@ public partial class MainWindow : Window
             return;
         }
 
-        var przefiltrowaneZwierzeta = new List<ZwierzeWidok>();
-        foreach (ZwierzeWidok widok in _wszystkieWidokiZwierzat)
-        {
-            if (widok.OpisNaLiscie.Contains(fraza, StringComparison.OrdinalIgnoreCase))
-                przefiltrowaneZwierzeta.Add(widok);
-        }
-
-        ListaZwierzat.ItemsSource = przefiltrowaneZwierzeta;
+        ListaZwierzat.ItemsSource = _wszystkieWidokiZwierzat
+            .Where(widok => widok.OpisNaLiscie.Contains(fraza, StringComparison.OrdinalIgnoreCase))
+            .ToList();
     }
 
     /// <summary>Filtruje wnioski po opisie, kontakcie lub notatce.</summary>
@@ -135,31 +118,20 @@ public partial class MainWindow : Window
             return;
         }
 
-        var przefiltrowaneWnioski = new List<WniosekWidok>();
-        foreach (WniosekWidok wniosek in _wszystkieWnioski)
-        {
-            bool pasuje = wniosek.OpisNaLiscie.Contains(fraza, StringComparison.OrdinalIgnoreCase) ||
+        ListaWnioskow.ItemsSource = _wszystkieWnioski
+            .Where(wniosek =>
+                wniosek.OpisNaLiscie.Contains(fraza, StringComparison.OrdinalIgnoreCase) ||
                 wniosek.Kontakt.Contains(fraza, StringComparison.OrdinalIgnoreCase) ||
-                wniosek.Notatka.Contains(fraza, StringComparison.OrdinalIgnoreCase);
-
-            if (pasuje)
-                przefiltrowaneWnioski.Add(wniosek);
-        }
-
-        ListaWnioskow.ItemsSource = przefiltrowaneWnioski;
+                wniosek.Notatka.Contains(fraza, StringComparison.OrdinalIgnoreCase))
+            .ToList();
     }
 
     /// <summary>Tworzy listę dostępnych statusów zwierząt i opcjonalnie pomija status adopcji.</summary>
     private static List<StatusZwierzecia> PobierzStatusyZwierzat(bool pokazAdoptowany)
     {
-        var statusy = new List<StatusZwierzecia>();
-        foreach (StatusZwierzecia status in Enum.GetValues<StatusZwierzecia>())
-        {
-            if (pokazAdoptowany || status != StatusZwierzecia.Adoptowany)
-                statusy.Add(status);
-        }
-
-        return statusy;
+        return Enum.GetValues<StatusZwierzecia>()
+            .Where(status => pokazAdoptowany || status != StatusZwierzecia.Adoptowany)
+            .ToList();
     }
 
     /// <summary>Odświeża listę zwierząt, gdy użytkownik zmieni tekst filtra.</summary>
@@ -406,16 +378,7 @@ public partial class MainWindow : Window
         WizytaNotatkaTextBox.Text = w.Notatka;
 
         if (WizytaZwierzeComboBox.ItemsSource is IEnumerable<Zwierze> lista)
-        {
-            foreach (Zwierze zwierze in lista)
-            {
-                if (zwierze.Id == w.ZwierzeId)
-                {
-                    WizytaZwierzeComboBox.SelectedItem = zwierze;
-                    break;
-                }
-            }
-        }
+            WizytaZwierzeComboBox.SelectedItem = lista.FirstOrDefault(zwierze => zwierze.Id == w.ZwierzeId);
     }
 
     /// <summary>Obsługuje przycisk czyszczenia formularza zwierzęcia.</summary>
