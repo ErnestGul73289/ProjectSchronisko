@@ -1,0 +1,199 @@
+﻿<Window x:Class="Project.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Schronisko dla zwierząt – JSON" Height="620" Width="1020"
+        WindowStartupLocation="CenterScreen">
+    <TabControl Margin="8">
+        <TabItem Header="Zwierzęta">
+            <Grid Margin="10">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="2*"/>
+                    <ColumnDefinition Width="1.2*"/>
+                </Grid.ColumnDefinitions>
+
+                <GroupBox Header="Zwierzęta w schronisku (wolny boks o najmniejszym ID)" Grid.Column="0" Margin="0,0,10,0">
+                    <Grid Margin="6">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+
+                        <DockPanel Grid.Row="0" Margin="0,0,0,8">
+                            <TextBlock Text="Szukaj:" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                            <TextBox x:Name="FiltrZwierzatTextBox" TextChanged="FiltrZwierzatTextBox_TextChanged"/>
+                        </DockPanel>
+
+                        <ListBox x:Name="ListaZwierzat"
+                                 Grid.Row="1"
+                                 DisplayMemberPath="OpisNaLiscie"
+                                 SelectionChanged="ListaZwierzat_SelectionChanged"/>
+
+                        <TextBlock x:Name="PodsumowanieBoksowTextBlock"
+                                   Grid.Row="2"
+                                   Margin="0,8,0,0"
+                                   FontWeight="SemiBold"
+                                   TextWrapping="Wrap"/>
+                    </Grid>
+                </GroupBox>
+
+                <GroupBox Header="Dane zwierzęcia" Grid.Column="1">
+                    <StackPanel Margin="10">
+                        <TextBlock Text="Gatunek:"/>
+                        <ComboBox x:Name="GatunekComboBox" SelectedIndex="0" Margin="0,2,0,8">
+                            <ComboBoxItem Content="Pies"/>
+                            <ComboBoxItem Content="Kot"/>
+                        </ComboBox>
+
+                        <TextBlock Text="Nazwa:"/>
+                        <TextBox x:Name="NazwaTextBox" Margin="0,2,0,8"/>
+
+                        <TextBlock Text="Waga (kg):"/>
+                        <TextBox x:Name="WagaTextBox" Text="12" Margin="0,2,0,8"/>
+
+                        <TextBlock Text="Wiek (lata):"/>
+                        <TextBox x:Name="WiekTextBox" Text="3" Margin="0,2,0,8"/>
+
+                        <TextBlock Text="Rasa (dla psa) / Maść (dla kota):"/>
+                        <TextBox x:Name="CechaTextBox" Text="Mieszaniec" Margin="0,2,0,8"/>
+
+                        <TextBlock Text="Status:"/>
+                        <ComboBox x:Name="StatusComboBox" Margin="0,2,0,12"/>
+
+                        <UniformGrid Columns="2" Rows="2" Margin="0,0,0,8">
+                            <Button Content="Dodaj" Click="Dodaj_Click" Margin="2"/>
+                            <Button Content="Zapisz zmiany" Click="ZapiszZmiany_Click" Margin="2"/>
+                            <Button Content="Usuń" Click="Usun_Click" Margin="2"/>
+                            <Button Content="Wyczyść" Click="Wyczysc_Click" Margin="2"/>
+                        </UniformGrid>
+
+                        <TextBlock x:Name="SumaKosztowTextBlock" FontWeight="SemiBold" Margin="0,6,0,0"/>
+                    </StackPanel>
+                </GroupBox>
+            </Grid>
+        </TabItem>
+
+        <TabItem Header="Adopcje">
+            <Grid Margin="10">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="1.15*"/>
+                    <ColumnDefinition Width="1.35*"/>
+                </Grid.ColumnDefinitions>
+
+                <GroupBox Header="Nowa adopcja / edycja wybranego wniosku" Grid.Column="0" Margin="0,0,10,0">
+                    <StackPanel Margin="10">
+                        <TextBlock Text="Wybierz zwierzę do adopcji:"/>
+                        <ComboBox x:Name="AdopcjaZwierzeComboBox" DisplayMemberPath="Podsumowanie" Margin="0,2,0,8"/>
+
+                        <TextBlock Text="Imię adoptującego:"/>
+                        <TextBox x:Name="AdopcjaImieTextBox" Margin="0,2,0,6"/>
+
+                        <TextBlock Text="Nazwisko adoptującego:"/>
+                        <TextBox x:Name="AdopcjaNazwiskoTextBox" Margin="0,2,0,6"/>
+
+                        <TextBlock Text="Kontakt (telefon / e-mail):"/>
+                        <TextBox x:Name="AdopcjaKontaktTextBox" Margin="0,2,0,6"/>
+
+                        <TextBlock Text="Adres zamieszkania:"/>
+                        <TextBox x:Name="AdopcjaAdresTextBox" Margin="0,2,0,6"/>
+
+                        <CheckBox x:Name="AdopcjaZweryfikowanyCheckBox" Content="Dom zweryfikowany" Margin="0,0,0,6"/>
+
+                        <TextBlock Text="Status wniosku (przy edycji):"/>
+                        <ComboBox x:Name="WniosekStatusComboBox" Margin="0,2,0,6"/>
+
+                        <TextBlock Text="Notatka do wniosku:"/>
+                        <TextBox x:Name="AdopcjaNotatkaTextBox" Height="48" TextWrapping="Wrap" AcceptsReturn="True" Margin="0,2,0,10"/>
+
+                        <UniformGrid Columns="3" Margin="0,0,0,4">
+                            <Button Content="Nowa adopcja" Click="ZatwierdzAdopcje_Click" Margin="2" FontWeight="SemiBold"/>
+                            <Button Content="Zapisz zmiany" Click="ZapiszZmianyWniosku_Click" Margin="2"/>
+                            <Button Content="Wyczyść" Click="WyczyscAdopcje_Click" Margin="2"/>
+                        </UniformGrid>
+                    </StackPanel>
+                </GroupBox>
+
+                <Grid Grid.Column="1">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="1.35*"/>
+                        <RowDefinition Height="0.9*"/>
+                    </Grid.RowDefinitions>
+
+                    <GroupBox Header="Historia wniosków adopcyjnych" Grid.Row="0" Margin="0,0,0,8">
+                        <Grid Margin="6">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                            </Grid.RowDefinitions>
+
+                            <DockPanel Grid.Row="0" Margin="0,0,0,8">
+                                <TextBlock Text="Szukaj (zwierzę, osoba, adres):" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                <TextBox x:Name="FiltrWnioskowTextBox" TextChanged="FiltrWnioskowTextBox_TextChanged"/>
+                            </DockPanel>
+
+                            <ListBox x:Name="ListaWnioskow"
+                                     Grid.Row="1"
+                                     DisplayMemberPath="OpisNaLiscie"
+                                     SelectionChanged="ListaWnioskow_SelectionChanged"/>
+                        </Grid>
+                    </GroupBox>
+
+                    <GroupBox Header="Podgląd szczegółów wybranego wniosku" Grid.Row="1">
+                        <TextBlock x:Name="SzczegolyWnioskuTextBlock"
+                                   Text="Wybierz wniosek z listy powyżej, aby zobaczyć dane i adres adoptującego."
+                                   TextWrapping="Wrap"
+                                   Margin="10"/>
+                    </GroupBox>
+                </Grid>
+            </Grid>
+        </TabItem>
+
+        <TabItem Header="Wizyty">
+            <Grid Margin="10">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="1.15*"/>
+                    <ColumnDefinition Width="1.35*"/>
+                </Grid.ColumnDefinitions>
+
+                <GroupBox Header="Zapis na wizytę / edycja wizyty" Grid.Column="0" Margin="0,0,10,0">
+                    <StackPanel Margin="10">
+                        <TextBlock Text="Zwierzę do spotkania:"/>
+                        <ComboBox x:Name="WizytaZwierzeComboBox" DisplayMemberPath="Podsumowanie" Margin="0,2,0,8"/>
+
+                        <TextBlock Text="Data wizyty:"/>
+                        <DatePicker x:Name="WizytaDataPicker" Margin="0,2,0,8"/>
+
+                        <TextBlock Text="Godzina (HH:mm):"/>
+                        <TextBox x:Name="WizytaGodzinaTextBox" Text="14:00" Margin="0,2,0,8"/>
+
+                        <TextBlock Text="Imię i nazwisko odwiedzającego:"/>
+                        <TextBox x:Name="WizytaOsobaTextBox" Margin="0,2,0,8"/>
+
+                        <TextBlock Text="Kontakt (telefon / e-mail):"/>
+                        <TextBox x:Name="WizytaKontaktTextBox" Margin="0,2,0,8"/>
+
+                        <TextBlock Text="Status wizyty:"/>
+                        <ComboBox x:Name="WizytaStatusComboBox" Margin="0,2,0,8"/>
+
+                        <TextBlock Text="Notatka:"/>
+                        <TextBox x:Name="WizytaNotatkaTextBox" Height="56" TextWrapping="Wrap" AcceptsReturn="True" Margin="0,2,0,12"/>
+
+                        <UniformGrid Columns="2" Rows="2">
+                            <Button Content="Zapisz wizytę" Click="DodajWizyte_Click" Margin="2" FontWeight="SemiBold"/>
+                            <Button Content="Aktualizuj" Click="AktualizujWizyte_Click" Margin="2"/>
+                            <Button Content="Usuń wizytę" Click="UsunWizyte_Click" Margin="2"/>
+                            <Button Content="Wyczyść" Click="WyczyscWizyte_Click" Margin="2"/>
+                        </UniformGrid>
+                    </StackPanel>
+                </GroupBox>
+
+                <GroupBox Header="Zaplanowane wizyty w schronisku" Grid.Column="1">
+                    <ListBox x:Name="ListaWizyt"
+                             DisplayMemberPath="OpisNaLiscie"
+                             SelectionChanged="ListaWizyt_SelectionChanged"
+                             Margin="6"/>
+                </GroupBox>
+            </Grid>
+        </TabItem>
+    </TabControl>
+</Window>

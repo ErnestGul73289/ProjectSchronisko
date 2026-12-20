@@ -1,0 +1,86 @@
+{
+  "Zwierzeta": [
+    {
+      "$typ": "pies",
+      "Rasa": "Mieszaniec",
+      "CzasSpaceruMin": 45,
+      "Gatunek": "Pies",
+      "Nazwa": "Mailo",
+      "WagaKg": 12,
+      "WiekLat": 3,
+      "Status": 2,
+      "BoksId": null,
+      "Podsumowanie": "#1 Mailo (Pies, 12,0 kg, Adoptowany) \u2013 182,00 z\u0142/mies.",
+      "Id": 1,
+      "UtworzonoUtc": "2026-12-19T13:04:09.7680956Z"
+    }
+  ],
+  "Osoby": [
+    {
+      "$typ": "adoptujacy",
+      "Adres": "Ulica Pieseczkowa 30 Rzesz\u00F3w",
+      "ZweryfikowanyDom": true,
+      "Imie": "Ernest",
+      "Nazwisko": "Gul",
+      "Kontakt": "111222333",
+      "PelneImie": "Ernest Gul",
+      "Id": 1,
+      "UtworzonoUtc": "2026-12-20T11:58:03.9701288Z"
+    }
+  ],
+  "Boksy": [
+    {
+      "KodBoksu": "B-01",
+      "Pojemnosc": 1,
+      "ZajeteMiejsca": 0,
+      "Id": 1,
+      "UtworzonoUtc": "2026-12-19T13:04:09.7698345Z"
+    },
+    {
+      "KodBoksu": "B-02",
+      "Pojemnosc": 1,
+      "ZajeteMiejsca": 0,
+      "Id": 2,
+      "UtworzonoUtc": "2026-12-19T13:04:09.7698348Z"
+    },
+    {
+      "KodBoksu": "B-03",
+      "Pojemnosc": 1,
+      "ZajeteMiejsca": 0,
+      "Id": 3,
+      "UtworzonoUtc": "2026-12-19T13:04:09.7698349Z"
+    },
+    {
+      "KodBoksu": "B-04",
+      "Pojemnosc": 1,
+      "ZajeteMiejsca": 0,
+      "Id": 4,
+      "UtworzonoUtc": "2026-12-19T13:04:09.7698349Z"
+    },
+    {
+      "KodBoksu": "B-05",
+      "Pojemnosc": 1,
+      "ZajeteMiejsca": 0,
+      "Id": 5,
+      "UtworzonoUtc": "2026-12-19T13:04:09.769835Z"
+    },
+    {
+      "KodBoksu": "B-06",
+      "Pojemnosc": 1,
+      "ZajeteMiejsca": 0,
+      "Id": 6,
+      "UtworzonoUtc": "2026-12-19T13:04:09.769835Z"
+    }
+  ],
+  "Wnioski": [
+    {
+      "ZwierzeId": 1,
+      "AdoptujacyId": 1,
+      "Status": 2,
+      "Notatka": "Dobra rodzina dla jeszcze lepszego psa.",
+      "Id": 1,
+      "UtworzonoUtc": "2026-12-20T11:58:03.9718767Z"
+    }
+  ],
+  "WizytySpotkan": []
+}
