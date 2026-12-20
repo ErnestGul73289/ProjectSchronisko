@@ -24,12 +24,26 @@ public partial class MainWindow : Window
 #if DEBUG
             Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, @"..\..\..\schronisko.json"));
 #else
-            Path.Combine(AppContext.BaseDirectory, "schronisko.json");
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ProjectSchronisko", "schronisko.json");
+#endif
+
+#if !DEBUG
+        if (!File.Exists(sciezka))
+        {
+            string plikStartowy = Path.Combine(AppContext.BaseDirectory, "schronisko.json");
+            if (!File.Exists(plikStartowy))
+                throw new FileNotFoundException("Nie znaleziono początkowego pliku danych schroniska.", plikStartowy);
+
+            Directory.CreateDirectory(Path.GetDirectoryName(sciezka)!);
+            File.Copy(plikStartowy, sciezka);
+        }
 #endif
 
         _serwis = new SchroniskoSerwis(new JsonSchroniskoRepozytorium(sciezka));
 
-        StatusComboBox.ItemsSource = Enum.GetValues<StatusZwierzecia>();
+        StatusComboBox.ItemsSource = Enum.GetValues<StatusZwierzecia>()
+            .Where(status => status != StatusZwierzecia.Adoptowany)
+            .ToArray();
         StatusComboBox.SelectedIndex = 0;
 
         WniosekStatusComboBox.ItemsSource = Enum.GetValues<StatusWniosku>();
@@ -51,15 +65,22 @@ public partial class MainWindow : Window
         SumaKosztowTextBlock.Text = $"Łączny koszt miesięczny: {_serwis.ObliczLacznyKosztMiesieczny():C}";
         PodsumowanieBoksowTextBlock.Text = $"Boksy: {_serwis.PobierzPodsumowanieBoksow()}";
 
-        var wszystkieZwierzeta = _wszystkieWidokiZwierzat.Select(w => w.Zwierze).ToList();
+        int? wybraneZwierzeDoWizytyId = (WizytaZwierzeComboBox.SelectedItem as Zwierze)?.Id;
+        var zwierzetaDoWizyt = _wszystkieWidokiZwierzat
+            .Select(w => w.Zwierze)
+            .Where(z => z.Status != StatusZwierzecia.Adoptowany)
+            .ToList();
         var dostepneDoAdopcji = _serwis.PobierzZwierzetaDoAdopcji();
 
         AdopcjaZwierzeComboBox.ItemsSource = dostepneDoAdopcji;
         if (dostepneDoAdopcji.Count > 0)
             AdopcjaZwierzeComboBox.SelectedIndex = 0;
 
-        WizytaZwierzeComboBox.ItemsSource = wszystkieZwierzeta;
-        if (wszystkieZwierzeta.Count > 0 && WizytaZwierzeComboBox.SelectedIndex == -1)
+        WizytaZwierzeComboBox.ItemsSource = zwierzetaDoWizyt;
+        WizytaZwierzeComboBox.SelectedItem = wybraneZwierzeDoWizytyId.HasValue
+            ? zwierzetaDoWizyt.FirstOrDefault(z => z.Id == wybraneZwierzeDoWizytyId.Value)
+            : null;
+        if (WizytaZwierzeComboBox.SelectedItem is null && _edytowanaWizytaId is null && zwierzetaDoWizyt.Count > 0)
             WizytaZwierzeComboBox.SelectedIndex = 0;
 
         _wszystkieWnioski = _serwis.PobierzWnioskiWidok();
@@ -161,7 +182,11 @@ public partial class MainWindow : Window
         NazwaTextBox.Text = z.Nazwa;
         WagaTextBox.Text = z.WagaKg.ToString(CultureInfo.InvariantCulture);
         WiekTextBox.Text = z.WiekLat.ToString();
+        StatusComboBox.ItemsSource = z.Status == StatusZwierzecia.Adoptowany
+            ? Enum.GetValues<StatusZwierzecia>()
+            : Enum.GetValues<StatusZwierzecia>().Where(status => status != StatusZwierzecia.Adoptowany).ToArray();
         StatusComboBox.SelectedItem = z.Status;
+        StatusComboBox.IsEnabled = z.Status != StatusZwierzecia.Adoptowany;
 
         if (z is Pies p) { GatunekComboBox.SelectedIndex = 0; CechaTextBox.Text = p.Rasa; }
         else if (z is Kot k) { GatunekComboBox.SelectedIndex = 1; CechaTextBox.Text = k.Masc; }
@@ -326,8 +351,7 @@ public partial class MainWindow : Window
 
         if (WizytaZwierzeComboBox.ItemsSource is IEnumerable<Zwierze> lista)
         {
-            var dopasowane = lista.FirstOrDefault(x => x.Id == w.ZwierzeId);
-            if (dopasowane != null) WizytaZwierzeComboBox.SelectedItem = dopasowane;
+            WizytaZwierzeComboBox.SelectedItem = lista.FirstOrDefault(x => x.Id == w.ZwierzeId);
         }
     }
 
@@ -340,6 +364,10 @@ public partial class MainWindow : Window
         WagaTextBox.Text = "10";
         WiekTextBox.Text = "2";
         CechaTextBox.Text = "Mieszaniec";
+        StatusComboBox.ItemsSource = Enum.GetValues<StatusZwierzecia>()
+            .Where(status => status != StatusZwierzecia.Adoptowany)
+            .ToArray();
+        StatusComboBox.IsEnabled = true;
         StatusComboBox.SelectedIndex = 0;
         ListaZwierzat.SelectedItem = null;
     }

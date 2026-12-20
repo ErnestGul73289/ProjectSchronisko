@@ -75,6 +75,21 @@ public sealed class SchroniskoSerwis
         }
     }
 
+    private static void PrzydzielBoks(BazaSchroniska baza, Zwierze zwierze)
+    {
+        if (zwierze.BoksId.HasValue && baza.Boksy.Any(b => b.Id == zwierze.BoksId.Value))
+            return;
+
+        var wolnyBoks = baza.Boksy
+            .Where(b => b.CzyMaWolneMiejsce())
+            .OrderBy(b => b.Id)
+            .FirstOrDefault()
+            ?? throw new InvalidOperationException("Brak wolnych boksów w schronisku.");
+
+        zwierze.BoksId = wolnyBoks.Id;
+        wolnyBoks.ZarezerwujMiejsce();
+    }
+
     public List<ZwierzeWidok> PobierzZwierzetaWidok()
     {
         var baza = _repo.Wczytaj();
@@ -94,7 +109,7 @@ public sealed class SchroniskoSerwis
     public List<Zwierze> PobierzZwierzeta() => _repo.Wczytaj().Zwierzeta;
 
     public List<Zwierze> PobierzZwierzetaDoAdopcji() =>
-        _repo.Wczytaj().Zwierzeta.Where(z => z.Status != StatusZwierzecia.Adoptowany).ToList();
+        _repo.Wczytaj().Zwierzeta.Where(z => z.Status == StatusZwierzecia.Dostepny).ToList();
 
     public string PobierzPodsumowanieBoksow()
     {
@@ -108,6 +123,9 @@ public sealed class SchroniskoSerwis
 
     public Boks DodajZwierze(Zwierze zwierze)
     {
+        if (zwierze.Status == StatusZwierzecia.Adoptowany)
+            throw new InvalidOperationException("Zwierzę może uzyskać status adoptowanego wyłącznie w procesie adopcji.");
+
         var baza = _repo.Wczytaj();
         ZapewnijBoksyISynchronizuj(baza);
 
@@ -134,8 +152,19 @@ public sealed class SchroniskoSerwis
         int idx = baza.Zwierzeta.FindIndex(z => z.Id == zmodyfikowane.Id);
         if (idx == -1) throw new InvalidOperationException($"Brak zwierzęcia o ID {zmodyfikowane.Id}.");
 
-        zmodyfikowane.UtworzonoUtc = baza.Zwierzeta[idx].UtworzonoUtc;
-        zmodyfikowane.BoksId = baza.Zwierzeta[idx].BoksId;
+        var poprzednie = baza.Zwierzeta[idx];
+        if (zmodyfikowane.Status != poprzednie.Status &&
+            (poprzednie.Status == StatusZwierzecia.Adoptowany || zmodyfikowane.Status == StatusZwierzecia.Adoptowany))
+            throw new InvalidOperationException("Statusu adoptowanego nie można zmienić w edycji zwierzęcia. Użyj historii wniosków adopcyjnych.");
+        if (zmodyfikowane.Status != poprzednie.Status && baza.Wnioski.Any(w =>
+            w.ZwierzeId == zmodyfikowane.Id && w.Status == StatusWniosku.Weryfikacja))
+            throw new InvalidOperationException("Status zwierzęcia jest powiązany z wnioskiem w trakcie weryfikacji.");
+
+        zmodyfikowane.UtworzonoUtc = poprzednie.UtworzonoUtc;
+        zmodyfikowane.BoksId = zmodyfikowane.Status == StatusZwierzecia.Adoptowany ? null : poprzednie.BoksId;
+        if (zmodyfikowane.Status != StatusZwierzecia.Adoptowany &&
+            (!zmodyfikowane.BoksId.HasValue || !baza.Boksy.Any(b => b.Id == zmodyfikowane.BoksId.Value)))
+            PrzydzielBoks(baza, zmodyfikowane);
         baza.Zwierzeta[idx] = zmodyfikowane;
 
         ZapewnijBoksyISynchronizuj(baza);
@@ -146,11 +175,21 @@ public sealed class SchroniskoSerwis
     {
         var baza = _repo.Wczytaj();
         baza.Zwierzeta.RemoveAll(z => z.Id == id);
+
+        var usunieteWnioski = baza.Wnioski.Where(w => w.ZwierzeId == id).ToList();
+        baza.Wnioski.RemoveAll(w => w.ZwierzeId == id);
+        baza.WizytySpotkan.RemoveAll(w => w.ZwierzeId == id);
+
+        foreach (int adoptujacyId in usunieteWnioski.Select(w => w.AdoptujacyId).Distinct())
+        {
+            if (!baza.Wnioski.Any(w => w.AdoptujacyId == adoptujacyId))
+                baza.Osoby.RemoveAll(o => o is Adoptujacy && o.Id == adoptujacyId);
+        }
+
         ZapewnijBoksyISynchronizuj(baza);
         _repo.Zapisz(baza);
     }
 
-    // Liczy koszt utrzymania wyłącznie zwierząt przebywających w schronisku (bez adoptowanych).
     public decimal ObliczLacznyKosztMiesieczny() =>
         PobierzZwierzeta()
             .Where(z => z.Status != StatusZwierzecia.Adoptowany)
@@ -163,6 +202,11 @@ public sealed class SchroniskoSerwis
 
         var zwierze = baza.Zwierzeta.FirstOrDefault(z => z.Id == zwierzeId)
             ?? throw new InvalidOperationException($"Nie znaleziono zwierzęcia o ID {zwierzeId}.");
+        if (zwierze.Status != StatusZwierzecia.Dostepny)
+            throw new InvalidOperationException("Adopcja jest możliwa tylko dla zwierzęcia o statusie Dostępny.");
+
+        if (baza.Wnioski.Any(w => w.ZwierzeId == zwierzeId && w.Status == StatusWniosku.Zaakceptowany))
+            throw new InvalidOperationException("Dla tego zwierzęcia istnieje już zaakceptowany wniosek adopcyjny.");
 
         if (string.IsNullOrWhiteSpace(adoptujacy.Imie) || string.IsNullOrWhiteSpace(adoptujacy.Nazwisko))
             throw new ArgumentException("Imię i nazwisko adoptującego są wymagane.");
@@ -233,40 +277,46 @@ public sealed class SchroniskoSerwis
         if (string.IsNullOrWhiteSpace(imie) || string.IsNullOrWhiteSpace(nazwisko))
             throw new ArgumentException("Imię i nazwisko adoptującego są wymagane.");
 
-        var adoptujacy = baza.Osoby.OfType<Adoptujacy>().FirstOrDefault(o => o.Id == wniosek.AdoptujacyId);
-        if (adoptujacy != null)
-        {
-            adoptujacy.Imie = imie.Trim();
-            adoptujacy.Nazwisko = nazwisko.Trim();
-            adoptujacy.Kontakt = kontakt.Trim();
-            adoptujacy.Adres = adres.Trim();
-            adoptujacy.ZweryfikowanyDom = zweryfikowanyDom;
-        }
+        var adoptujacy = baza.Osoby.OfType<Adoptujacy>().FirstOrDefault(o => o.Id == wniosek.AdoptujacyId)
+            ?? throw new InvalidOperationException($"Nie znaleziono adoptującego o ID {wniosek.AdoptujacyId}.");
+        var zwierze = baza.Zwierzeta.FirstOrDefault(z => z.Id == wniosek.ZwierzeId)
+            ?? throw new InvalidOperationException($"Nie znaleziono zwierzęcia o ID {wniosek.ZwierzeId}.");
+
+        if (nowyStatus == StatusWniosku.Zaakceptowany && baza.Wnioski.Any(w =>
+            w.Id != wniosekId && w.ZwierzeId == wniosek.ZwierzeId && w.Status == StatusWniosku.Zaakceptowany))
+            throw new InvalidOperationException("Dla tego zwierzęcia istnieje już inny zaakceptowany wniosek adopcyjny.");
+        if (nowyStatus == StatusWniosku.Zaakceptowany &&
+            (zwierze.Status == StatusZwierzecia.WLeczeniu ||
+             (zwierze.Status == StatusZwierzecia.Adoptowany && wniosek.Status != StatusWniosku.Zaakceptowany)))
+            throw new InvalidOperationException("Nie można zatwierdzić adopcji zwierzęcia w leczeniu lub już adoptowanego.");
+
+        adoptujacy.Imie = imie.Trim();
+        adoptujacy.Nazwisko = nazwisko.Trim();
+        adoptujacy.Kontakt = kontakt.Trim();
+        adoptujacy.Adres = adres.Trim();
+        adoptujacy.ZweryfikowanyDom = zweryfikowanyDom;
 
         wniosek.Status = nowyStatus;
         wniosek.Notatka = notatka.Trim();
 
-        var zwierze = baza.Zwierzeta.FirstOrDefault(z => z.Id == wniosek.ZwierzeId);
-        if (zwierze != null)
+        var statusyWnioskowZwierzecia = baza.Wnioski
+            .Where(w => w.ZwierzeId == zwierze.Id)
+            .Select(w => w.Status);
+
+        if (statusyWnioskowZwierzecia.Contains(StatusWniosku.Zaakceptowany))
         {
-            if (nowyStatus == StatusWniosku.Zaakceptowany)
-            {
-                zwierze.Status = StatusZwierzecia.Adoptowany;
-                zwierze.BoksId = null;
-            }
-            else if (nowyStatus == StatusWniosku.Odrzucony)
-            {
-                zwierze.Status = StatusZwierzecia.Dostepny;
-                if (!zwierze.BoksId.HasValue)
-                {
-                    var wolny = baza.Boksy.Where(b => b.CzyMaWolneMiejsce()).OrderBy(b => b.Id).FirstOrDefault();
-                    zwierze.BoksId = wolny?.Id;
-                }
-            }
-            else if (nowyStatus == StatusWniosku.Weryfikacja)
-            {
-                zwierze.Status = StatusZwierzecia.Zarezerwowany;
-            }
+            zwierze.Status = StatusZwierzecia.Adoptowany;
+            zwierze.BoksId = null;
+        }
+        else if (statusyWnioskowZwierzecia.Contains(StatusWniosku.Weryfikacja))
+        {
+            PrzydzielBoks(baza, zwierze);
+            zwierze.Status = StatusZwierzecia.Zarezerwowany;
+        }
+        else
+        {
+            PrzydzielBoks(baza, zwierze);
+            zwierze.Status = StatusZwierzecia.Dostepny;
         }
 
         ZapewnijBoksyISynchronizuj(baza);
@@ -281,8 +331,8 @@ public sealed class SchroniskoSerwis
         var zwierze = baza.Zwierzeta.FirstOrDefault(z => z.Id == wizyta.ZwierzeId)
             ?? throw new InvalidOperationException($"Nie znaleziono zwierzęcia o ID {wizyta.ZwierzeId}.");
 
-        if (zwierze.Status == StatusZwierzecia.Adoptowany && wizyta.Status == StatusWizyty.Zaplanowana)
-            throw new InvalidOperationException("Nie można zaplanować wizyty dla zwierzęcia już adoptowanego.");
+        if (zwierze.Status == StatusZwierzecia.Adoptowany)
+            throw new InvalidOperationException("Nie można zaplanować ani zmodyfikować wizyty dla zwierzęcia już adoptowanego.");
 
         if (wizyta.Status == StatusWizyty.Zaplanowana)
         {

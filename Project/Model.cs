@@ -43,6 +43,7 @@ public abstract class Zwierze : EncjaBazy
 {
     private string _nazwa = string.Empty;
     private double _wagaKg;
+    private int _wiekLat;
 
     public string Nazwa
     {
@@ -55,12 +56,19 @@ public abstract class Zwierze : EncjaBazy
     public double WagaKg
     {
         get => _wagaKg;
-        set => _wagaKg = value <= 0
-            ? throw new ArgumentException("Waga musi być większa od 0.")
+        set => _wagaKg = !double.IsFinite(value) || value <= 0
+            ? throw new ArgumentException("Waga musi być skończoną liczbą większą od 0.")
             : value;
     }
 
-    public int WiekLat { get; set; }
+    public int WiekLat
+    {
+        get => _wiekLat;
+        set => _wiekLat = value < 0
+            ? throw new ArgumentException("Wiek nie może być ujemny.")
+            : value;
+    }
+
     public StatusZwierzecia Status { get; set; } = StatusZwierzecia.Dostepny;
     public int? BoksId { get; set; }
 
@@ -74,8 +82,16 @@ public abstract class Zwierze : EncjaBazy
 /// <summary>3. Konkretna klasa psa.</summary>
 public sealed class Pies : Zwierze
 {
+    private int _czasSpaceruMin = 45;
+
     public string Rasa { get; set; } = "Mieszaniec";
-    public int CzasSpaceruMin { get; set; } = 45;
+    public int CzasSpaceruMin
+    {
+        get => _czasSpaceruMin;
+        set => _czasSpaceruMin = value < 0
+            ? throw new ArgumentException("Czas spaceru nie może być ujemny.")
+            : value;
+    }
 
     public override string Gatunek => "Pies";
     public override decimal ObliczMiesiecznyKoszt() =>
