@@ -16,6 +16,7 @@ public partial class MainWindow : Window
     private int? _edytowanyWniosekId;
     private int? _edytowanaWizytaId;
 
+    /// <summary>Inicjalizuje okno, serwis danych i początkową zawartość kontrolek.</summary>
     public MainWindow()
     {
         InitializeComponent();
@@ -41,9 +42,7 @@ public partial class MainWindow : Window
 
         _serwis = new SchroniskoSerwis(new JsonSchroniskoRepozytorium(sciezka));
 
-        StatusComboBox.ItemsSource = Enum.GetValues<StatusZwierzecia>()
-            .Where(status => status != StatusZwierzecia.Adoptowany)
-            .ToArray();
+        StatusComboBox.ItemsSource = PobierzStatusyZwierzat(false);
         StatusComboBox.SelectedIndex = 0;
 
         WniosekStatusComboBox.ItemsSource = Enum.GetValues<StatusWniosku>();
@@ -57,6 +56,7 @@ public partial class MainWindow : Window
         OdswiezWszystko();
     }
 
+    /// <summary>Pobiera aktualne dane z serwisu i odświeża listy, filtry oraz podsumowania.</summary>
     private void OdswiezWszystko()
     {
         _wszystkieWidokiZwierzat = _serwis.PobierzZwierzetaWidok();
@@ -65,11 +65,17 @@ public partial class MainWindow : Window
         SumaKosztowTextBlock.Text = $"Łączny koszt miesięczny: {_serwis.ObliczLacznyKosztMiesieczny():C}";
         PodsumowanieBoksowTextBlock.Text = $"Boksy: {_serwis.PobierzPodsumowanieBoksow()}";
 
-        int? wybraneZwierzeDoWizytyId = (WizytaZwierzeComboBox.SelectedItem as Zwierze)?.Id;
-        var zwierzetaDoWizyt = _wszystkieWidokiZwierzat
-            .Select(w => w.Zwierze)
-            .Where(z => z.Status != StatusZwierzecia.Adoptowany)
-            .ToList();
+        int? wybraneZwierzeDoWizytyId = null;
+        if (WizytaZwierzeComboBox.SelectedItem is Zwierze wybraneZwierze)
+            wybraneZwierzeDoWizytyId = wybraneZwierze.Id;
+
+        var zwierzetaDoWizyt = new List<Zwierze>();
+        foreach (ZwierzeWidok widok in _wszystkieWidokiZwierzat)
+        {
+            if (widok.Zwierze.Status != StatusZwierzecia.Adoptowany)
+                zwierzetaDoWizyt.Add(widok.Zwierze);
+        }
+
         var dostepneDoAdopcji = _serwis.PobierzZwierzetaDoAdopcji();
 
         AdopcjaZwierzeComboBox.ItemsSource = dostepneDoAdopcji;
@@ -77,9 +83,19 @@ public partial class MainWindow : Window
             AdopcjaZwierzeComboBox.SelectedIndex = 0;
 
         WizytaZwierzeComboBox.ItemsSource = zwierzetaDoWizyt;
-        WizytaZwierzeComboBox.SelectedItem = wybraneZwierzeDoWizytyId.HasValue
-            ? zwierzetaDoWizyt.FirstOrDefault(z => z.Id == wybraneZwierzeDoWizytyId.Value)
-            : null;
+        WizytaZwierzeComboBox.SelectedItem = null;
+        if (wybraneZwierzeDoWizytyId.HasValue)
+        {
+            foreach (Zwierze zwierze in zwierzetaDoWizyt)
+            {
+                if (zwierze.Id == wybraneZwierzeDoWizytyId.Value)
+                {
+                    WizytaZwierzeComboBox.SelectedItem = zwierze;
+                    break;
+                }
+            }
+        }
+
         if (WizytaZwierzeComboBox.SelectedItem is null && _edytowanaWizytaId is null && zwierzetaDoWizyt.Count > 0)
             WizytaZwierzeComboBox.SelectedIndex = 0;
 
@@ -89,6 +105,7 @@ public partial class MainWindow : Window
         ListaWizyt.ItemsSource = _serwis.PobierzWizytyWidok();
     }
 
+    /// <summary>Filtruje listę zwierząt tekstem wpisanym w pole wyszukiwania.</summary>
     private void ZastosujFiltrZwierzat()
     {
         string fraza = FiltrZwierzatTextBox.Text.Trim();
@@ -98,11 +115,17 @@ public partial class MainWindow : Window
             return;
         }
 
-        ListaZwierzat.ItemsSource = _wszystkieWidokiZwierzat
-            .Where(w => w.OpisNaLiscie.Contains(fraza, StringComparison.OrdinalIgnoreCase))
-            .ToList();
+        var przefiltrowaneZwierzeta = new List<ZwierzeWidok>();
+        foreach (ZwierzeWidok widok in _wszystkieWidokiZwierzat)
+        {
+            if (widok.OpisNaLiscie.Contains(fraza, StringComparison.OrdinalIgnoreCase))
+                przefiltrowaneZwierzeta.Add(widok);
+        }
+
+        ListaZwierzat.ItemsSource = przefiltrowaneZwierzeta;
     }
 
+    /// <summary>Filtruje wnioski po opisie, kontakcie lub notatce.</summary>
     private void ZastosujFiltrWnioskow()
     {
         string fraza = FiltrWnioskowTextBox.Text.Trim();
@@ -112,17 +135,40 @@ public partial class MainWindow : Window
             return;
         }
 
-        ListaWnioskow.ItemsSource = _wszystkieWnioski
-            .Where(w =>
-                w.OpisNaLiscie.Contains(fraza, StringComparison.OrdinalIgnoreCase) ||
-                w.Kontakt.Contains(fraza, StringComparison.OrdinalIgnoreCase) ||
-                w.Notatka.Contains(fraza, StringComparison.OrdinalIgnoreCase))
-            .ToList();
+        var przefiltrowaneWnioski = new List<WniosekWidok>();
+        foreach (WniosekWidok wniosek in _wszystkieWnioski)
+        {
+            bool pasuje = wniosek.OpisNaLiscie.Contains(fraza, StringComparison.OrdinalIgnoreCase) ||
+                wniosek.Kontakt.Contains(fraza, StringComparison.OrdinalIgnoreCase) ||
+                wniosek.Notatka.Contains(fraza, StringComparison.OrdinalIgnoreCase);
+
+            if (pasuje)
+                przefiltrowaneWnioski.Add(wniosek);
+        }
+
+        ListaWnioskow.ItemsSource = przefiltrowaneWnioski;
     }
 
+    /// <summary>Tworzy listę dostępnych statusów zwierząt i opcjonalnie pomija status adopcji.</summary>
+    private static List<StatusZwierzecia> PobierzStatusyZwierzat(bool pokazAdoptowany)
+    {
+        var statusy = new List<StatusZwierzecia>();
+        foreach (StatusZwierzecia status in Enum.GetValues<StatusZwierzecia>())
+        {
+            if (pokazAdoptowany || status != StatusZwierzecia.Adoptowany)
+                statusy.Add(status);
+        }
+
+        return statusy;
+    }
+
+    /// <summary>Odświeża listę zwierząt, gdy użytkownik zmieni tekst filtra.</summary>
     private void FiltrZwierzatTextBox_TextChanged(object sender, TextChangedEventArgs e) => ZastosujFiltrZwierzat();
+
+    /// <summary>Odświeża listę wniosków, gdy użytkownik zmieni tekst filtra.</summary>
     private void FiltrWnioskowTextBox_TextChanged(object sender, TextChangedEventArgs e) => ZastosujFiltrWnioskow();
 
+    /// <summary>Odczytuje formularz zwierzęcia i buduje odpowiedni obiekt psa albo kota.</summary>
     private Zwierze ZbudujZFormularza(int id = 0)
     {
         string gatunek = (GatunekComboBox.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "Pies";
@@ -143,6 +189,7 @@ public partial class MainWindow : Window
         return zwierze;
     }
 
+    /// <summary>Dodaje zwierzę z formularza, odświeża widok i informuje o wyniku.</summary>
     private void Dodaj_Click(object sender, RoutedEventArgs e)
     {
         try
@@ -155,6 +202,7 @@ public partial class MainWindow : Window
         catch (Exception ex) { MessageBox.Show(ex.Message, "Błąd", MessageBoxButton.OK, MessageBoxImage.Warning); }
     }
 
+    /// <summary>Zapisuje zmiany formularza dla wybranego zwierzęcia.</summary>
     private void ZapiszZmiany_Click(object sender, RoutedEventArgs e)
     {
         if (_edytowaneId is null) { MessageBox.Show("Wybierz zwierzę z listy."); return; }
@@ -166,6 +214,7 @@ public partial class MainWindow : Window
         catch (Exception ex) { MessageBox.Show(ex.Message, "Błąd", MessageBoxButton.OK, MessageBoxImage.Warning); }
     }
 
+    /// <summary>Usuwa wybrane zwierzę wraz z powiązanymi danymi i odświeża widok.</summary>
     private void Usun_Click(object sender, RoutedEventArgs e)
     {
         if (ListaZwierzat.SelectedItem is not ZwierzeWidok widok) return;
@@ -174,6 +223,7 @@ public partial class MainWindow : Window
         WyczyscFormularz();
     }
 
+    /// <summary>Wypełnia formularz danymi wybranego zwierzęcia, aby można je było edytować.</summary>
     private void ListaZwierzat_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (ListaZwierzat.SelectedItem is not ZwierzeWidok widok) return;
@@ -182,9 +232,7 @@ public partial class MainWindow : Window
         NazwaTextBox.Text = z.Nazwa;
         WagaTextBox.Text = z.WagaKg.ToString(CultureInfo.InvariantCulture);
         WiekTextBox.Text = z.WiekLat.ToString();
-        StatusComboBox.ItemsSource = z.Status == StatusZwierzecia.Adoptowany
-            ? Enum.GetValues<StatusZwierzecia>()
-            : Enum.GetValues<StatusZwierzecia>().Where(status => status != StatusZwierzecia.Adoptowany).ToArray();
+        StatusComboBox.ItemsSource = PobierzStatusyZwierzat(z.Status == StatusZwierzecia.Adoptowany);
         StatusComboBox.SelectedItem = z.Status;
         StatusComboBox.IsEnabled = z.Status != StatusZwierzecia.Adoptowany;
 
@@ -192,6 +240,7 @@ public partial class MainWindow : Window
         else if (z is Kot k) { GatunekComboBox.SelectedIndex = 1; CechaTextBox.Text = k.Masc; }
     }
 
+    /// <summary>Tworzy adopcję na podstawie formularza i wybranego zwierzęcia.</summary>
     private void ZatwierdzAdopcje_Click(object sender, RoutedEventArgs e)
     {
         if (AdopcjaZwierzeComboBox.SelectedItem is not Zwierze wybrane)
@@ -219,6 +268,7 @@ public partial class MainWindow : Window
         catch (Exception ex) { MessageBox.Show(ex.Message, "Błąd", MessageBoxButton.OK, MessageBoxImage.Warning); }
     }
 
+    /// <summary>Wczytuje dane wybranego wniosku do formularza i panelu szczegółów.</summary>
     private void ListaWnioskow_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (ListaWnioskow.SelectedItem is not WniosekWidok w) return;
@@ -245,6 +295,7 @@ public partial class MainWindow : Window
             $"Notatka: {uwagi}";
     }
 
+    /// <summary>Zapisuje zmiany wybranego wniosku i pokazuje komunikat o wyniku.</summary>
     private void ZapiszZmianyWniosku_Click(object sender, RoutedEventArgs e)
     {
         if (_edytowanyWniosekId is null)
@@ -272,6 +323,7 @@ public partial class MainWindow : Window
         catch (Exception ex) { MessageBox.Show(ex.Message, "Błąd", MessageBoxButton.OK, MessageBoxImage.Warning); }
     }
 
+    /// <summary>Łączy datę i godzinę z formularza, sprawdzając poprawność obu wartości.</summary>
     private DateTime PobierzDateIGodzineWizyty()
     {
         if (WizytaDataPicker.SelectedDate is null)
@@ -283,6 +335,7 @@ public partial class MainWindow : Window
         return WizytaDataPicker.SelectedDate.Value.Date + godzina;
     }
 
+    /// <summary>Tworzy wizytę z formularza, zapisuje ją i odświeża listę spotkań.</summary>
     private void DodajWizyte_Click(object sender, RoutedEventArgs e)
     {
         if (WizytaZwierzeComboBox.SelectedItem is not Zwierze z) { MessageBox.Show("Wybierz zwierzę do spotkania."); return; }
@@ -306,6 +359,7 @@ public partial class MainWindow : Window
         catch (Exception ex) { MessageBox.Show(ex.Message, "Błąd", MessageBoxButton.OK, MessageBoxImage.Warning); }
     }
 
+    /// <summary>Zapisuje zmienione dane wybranej wizyty.</summary>
     private void AktualizujWizyte_Click(object sender, RoutedEventArgs e)
     {
         if (_edytowanaWizytaId is null) { MessageBox.Show("Wybierz wizytę z listy, aby ją zmodyfikować."); return; }
@@ -329,6 +383,7 @@ public partial class MainWindow : Window
         catch (Exception ex) { MessageBox.Show(ex.Message, "Błąd", MessageBoxButton.OK, MessageBoxImage.Warning); }
     }
 
+    /// <summary>Usuwa wybraną wizytę i aktualizuje listę spotkań.</summary>
     private void UsunWizyte_Click(object sender, RoutedEventArgs e)
     {
         if (_edytowanaWizytaId is null) return;
@@ -337,6 +392,7 @@ public partial class MainWindow : Window
         WyczyscFormularzWizyty();
     }
 
+    /// <summary>Wczytuje dane wybranej wizyty do formularza edycji.</summary>
     private void ListaWizyt_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (ListaWizyt.SelectedItem is not WizytaSpotkaniaWidok w) return;
@@ -351,12 +407,21 @@ public partial class MainWindow : Window
 
         if (WizytaZwierzeComboBox.ItemsSource is IEnumerable<Zwierze> lista)
         {
-            WizytaZwierzeComboBox.SelectedItem = lista.FirstOrDefault(x => x.Id == w.ZwierzeId);
+            foreach (Zwierze zwierze in lista)
+            {
+                if (zwierze.Id == w.ZwierzeId)
+                {
+                    WizytaZwierzeComboBox.SelectedItem = zwierze;
+                    break;
+                }
+            }
         }
     }
 
+    /// <summary>Obsługuje przycisk czyszczenia formularza zwierzęcia.</summary>
     private void Wyczysc_Click(object sender, RoutedEventArgs e) => WyczyscFormularz();
 
+    /// <summary>Przywraca domyślne wartości formularza zwierzęcia i kończy edycję rekordu.</summary>
     private void WyczyscFormularz()
     {
         _edytowaneId = null;
@@ -364,16 +429,16 @@ public partial class MainWindow : Window
         WagaTextBox.Text = "10";
         WiekTextBox.Text = "2";
         CechaTextBox.Text = "Mieszaniec";
-        StatusComboBox.ItemsSource = Enum.GetValues<StatusZwierzecia>()
-            .Where(status => status != StatusZwierzecia.Adoptowany)
-            .ToArray();
+        StatusComboBox.ItemsSource = PobierzStatusyZwierzat(false);
         StatusComboBox.IsEnabled = true;
         StatusComboBox.SelectedIndex = 0;
         ListaZwierzat.SelectedItem = null;
     }
 
+    /// <summary>Obsługuje przycisk czyszczenia formularza adopcji.</summary>
     private void WyczyscAdopcje_Click(object sender, RoutedEventArgs e) => WyczyscFormularzAdopcji();
 
+    /// <summary>Czyści dane adoptującego i wniosku oraz resetuje panel szczegółów.</summary>
     private void WyczyscFormularzAdopcji()
     {
         _edytowanyWniosekId = null;
@@ -388,8 +453,10 @@ public partial class MainWindow : Window
         SzczegolyWnioskuTextBlock.Text = "Wybierz wniosek z listy powyżej, aby zobaczyć dane i adres adoptującego.";
     }
 
+    /// <summary>Obsługuje przycisk czyszczenia formularza wizyty.</summary>
     private void WyczyscWizyte_Click(object sender, RoutedEventArgs e) => WyczyscFormularzWizyty();
 
+    /// <summary>Przywraca domyślne wartości pól wizyty i kończy edycję wybranego spotkania.</summary>
     private void WyczyscFormularzWizyty()
     {
         _edytowanaWizytaId = null;
