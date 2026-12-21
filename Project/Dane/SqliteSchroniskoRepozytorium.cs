@@ -18,6 +18,10 @@ public sealed class SqliteSchroniskoRepozytorium : ISchroniskoRepozytorium
             Directory.CreateDirectory(katalog);
 
         _connectionString = new SqliteConnectionStringBuilder { DataSource = pelnaSciezka }.ToString();
+
+        using var connection = new SqliteConnection(_connectionString);
+        connection.Open();
+        UtworzSchemat(connection);
     }
 
     /// <summary>Wczytuje wszystkie encje schroniska z bazy SQLite.</summary>
