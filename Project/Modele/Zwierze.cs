@@ -1,11 +1,6 @@
-using System.Text.Json.Serialization;
-
 namespace Project;
 
 /// <summary>Wspólne dane i zachowanie wszystkich zwierząt w schronisku.</summary>
-[JsonPolymorphic(TypeDiscriminatorPropertyName = "$typ")]
-[JsonDerivedType(typeof(Pies), "pies")]
-[JsonDerivedType(typeof(Kot), "kot")]
 public abstract class Zwierze : EncjaBazy
 {
     private string _nazwa = string.Empty;

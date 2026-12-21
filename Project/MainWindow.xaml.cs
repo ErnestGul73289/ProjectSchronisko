@@ -21,26 +21,13 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
 
-        string sciezka =
 #if DEBUG
-            Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, @"..\..\..\schronisko.json"));
+        string sciezkaBazy = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, @"..\..\..\schronisko.db"));
 #else
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ProjectSchronisko", "schronisko.json");
+        string sciezkaBazy = Path.Combine(AppContext.BaseDirectory, "schronisko.db");
 #endif
 
-#if !DEBUG
-        if (!File.Exists(sciezka))
-        {
-            string plikStartowy = Path.Combine(AppContext.BaseDirectory, "schronisko.json");
-            if (!File.Exists(plikStartowy))
-                throw new FileNotFoundException("Nie znaleziono początkowego pliku danych schroniska.", plikStartowy);
-
-            Directory.CreateDirectory(Path.GetDirectoryName(sciezka)!);
-            File.Copy(plikStartowy, sciezka);
-        }
-#endif
-
-        _serwis = new SchroniskoSerwis(new JsonSchroniskoRepozytorium(sciezka));
+        _serwis = new SchroniskoSerwis(new SqliteSchroniskoRepozytorium(sciezkaBazy));
 
         StatusComboBox.ItemsSource = PobierzStatusyZwierzat(false);
         StatusComboBox.SelectedIndex = 0;

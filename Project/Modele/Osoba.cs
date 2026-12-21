@@ -1,10 +1,6 @@
-using System.Text.Json.Serialization;
-
 namespace Project;
 
 /// <summary>Wspólne dane osoby zapisanej w systemie.</summary>
-[JsonPolymorphic(TypeDiscriminatorPropertyName = "$typ")]
-[JsonDerivedType(typeof(Adoptujacy), "adoptujacy")]
 public abstract class Osoba : EncjaBazy
 {
     public string Imie { get; set; } = string.Empty;

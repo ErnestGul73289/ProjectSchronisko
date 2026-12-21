@@ -1,6 +1,6 @@
 namespace Project;
 
-/// <summary>Kontener z kolekcjami danych zapisywanymi w bazie JSON.</summary>
+/// <summary>Kontener z kolekcjami danych schroniska.</summary>
 public sealed class BazaSchroniska
 {
     public List<Zwierze> Zwierzeta { get; set; } = [];
